@@ -32,10 +32,15 @@ on:
       - '**/Dockerfile*'
       - '**/*.sql'
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to review'
+        required: true
+        type: number
 
 # Concurrency settings
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
@@ -48,7 +53,6 @@ jobs:
       pull-requests: write
       issues: write
       security-events: write
-      id-token: write
 
     steps:
       - name: Checkout repository
@@ -56,10 +60,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Get PR details
+        id: pr-details
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "pr_number=${{ github.event.inputs.pr_number }}" >> $GITHUB_OUTPUT
+          else
+            echo "pr_number=${{ github.event.pull_request.number }}" >> $GITHUB_OUTPUT
+          fi
+
       - name: Run Claude Security Review
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          pr_number: ${{ steps.pr-details.outputs.pr_number }}
 
           prompt: |
             You are a security engineer performing a security-focused code review.
@@ -161,25 +175,25 @@ jobs:
             **/*.sql
 
       - name: Add security review label
-        if: success() && github.event_name == 'pull_request'
+        if: success()
         uses: actions/github-script@v7
         with:
           script: |
             github.rest.issues.addLabels({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.payload.pull_request.number,
+              issue_number: ${{ steps.pr-details.outputs.pr_number }},
               labels: ['security-reviewed']
             })
 
       - name: Check for critical issues
-        if: failure() && github.event_name == 'pull_request'
+        if: failure()
         uses: actions/github-script@v7
         with:
           script: |
             github.rest.issues.addLabels({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.payload.pull_request.number,
+              issue_number: ${{ steps.pr-details.outputs.pr_number }},
               labels: ['security-issues']
             })

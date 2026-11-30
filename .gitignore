@@ -41,3 +41,12 @@ next-env.d.ts
 # IDE
 .idea
 .iml
+
+# Assistant
+.claude
+.mcp.json
+/**/*.local.json
+
+# Own work
+/docs/planning
+!/docs/planning/.gitkeep
